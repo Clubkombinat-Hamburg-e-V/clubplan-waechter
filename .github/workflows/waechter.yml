@@ -1,0 +1,71 @@
+# Wächter für den Termin-Import von clubplan (Anleitung: docs/betrieb/totmann.md im Repo clubplan).
+# Täglich 12:30 UTC prüft pruefen.mjs, ob der letzte erfolgreiche Import höchstens 26 Stunden alt und
+# die Clubliste abrufbar ist; bei Alarm scheitert der Lauf und ein Issue erwähnt die Empfänger.
+# Am 1. des Monats schreibt der Job lebenszeichen einen Commit, damit GitHub den Zeitplan nicht nach
+# 60 Tagen ohne Aktivität abschaltet.
+# Wichtig: Die Mail „Run failed“ geht an die Person, die die cron-Zeile zuletzt geändert hat. Deshalb
+# ändert kein Job diese Datei; der Lebenszeichen-Commit schreibt nur lebenszeichen.txt.
+name: waechter
+
+on:
+  schedule:
+    # Import startet 09:30 UTC; 3 Stunden Puffer. Verzögerungen von GitHub machen die Prüfung nur später.
+    - cron: '30 12 * * *'
+  workflow_dispatch:
+    inputs:
+      schwelle:
+        description: 'Schwelle in Stunden statt 26 (leer = 26, 0 = Probe-Alarm)'
+        required: false
+        default: ''
+      lebenszeichen:
+        description: 'Lebenszeichen jetzt schreiben'
+        type: boolean
+        default: false
+
+# Grundsätzlich keine Rechte; jeder Job bekommt nur, was er braucht.
+permissions: {}
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # Auschecken von pruefen.mjs
+      issues: write # Alarm-Issue anlegen, kommentieren, schließen
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node pruefen.mjs
+        env:
+          CLUBPLAN_ADRESSE: ${{ secrets.CLUBPLAN_ADRESSE }}
+          CLUBPLAN_SCHLUESSEL: ${{ secrets.CLUBPLAN_SCHLUESSEL }}
+          WAECHTER_EMPFAENGER: ${{ vars.WAECHTER_EMPFAENGER }}
+          SCHWELLE_STUNDEN: ${{ inputs.schwelle }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  lebenszeichen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Commit von lebenszeichen.txt auf den Hauptzweig
+    steps:
+      - id: faellig
+        # Am 1. des Monats (UTC) oder von Hand mit Option lebenszeichen.
+        run: |
+          if [ "$(date -u +%d)" = "01" ] || [ "${{ inputs.lebenszeichen }}" = "true" ]; then
+            echo "ja=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.faellig.outputs.ja == 'true'
+        uses: actions/checkout@v4
+      - if: steps.faellig.outputs.ja == 'true'
+        run: |
+          date -u +%Y-%m-%d > lebenszeichen.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add lebenszeichen.txt
+          git commit -m "Lebenszeichen $(date -u +%Y-%m-%d)" || echo 'Lebenszeichen schon von heute'
+          git push
