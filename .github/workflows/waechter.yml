@@ -48,6 +48,13 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
   lebenszeichen:
+    # Nur auf dem Hauptzweig: Ein Start von Hand von einem anderen Zweig schriebe sonst dorthin.
+    if: github.ref == 'refs/heads/main'
+    # Zwei Läufe am selben Tag (Zeitplan und Start von Hand) nacheinander, sonst lehnt GitHub den
+    # zweiten Push ab und der Lauf wird rot (Fehlalarm „Run failed“).
+    concurrency:
+      group: lebenszeichen
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
