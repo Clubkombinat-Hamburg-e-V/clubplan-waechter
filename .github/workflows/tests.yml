@@ -1,0 +1,24 @@
+# Tests des Wächters bei jedem Pull Request und Push auf main (node --test, keine Abhängigkeiten).
+# Läuft ohne Secrets: Clubliste und Issue-Schnittstelle sind Attrappen in pruefen.test.mjs.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test
